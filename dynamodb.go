@@ -90,7 +90,9 @@ func New(_ context.Context, endpoints []string, options *Config) (*Store, error)
 	if options == nil || options.Bucket == "" {
 		return nil, ErrBucketOptionMissing
 	}
+
 	var config *aws.Config
+
 	if len(endpoints) == 1 {
 		config = &aws.Config{
 			Endpoint: aws.String(endpoints[0]),
@@ -120,6 +122,7 @@ func (ddb *Store) Put(ctx context.Context, key string, value []byte, opts *store
 	if len(value) > 0 {
 		encodedValue := base64.StdEncoding.EncodeToString(value)
 		exAttr[":encv"] = &dynamodb.AttributeValue{S: aws.String(encodedValue)}
+
 		setList = append(setList, fmt.Sprintf("%s = :encv", encodedValueAttribute))
 	}
 
@@ -127,6 +130,7 @@ func (ddb *Store) Put(ctx context.Context, key string, value []byte, opts *store
 	if opts != nil && opts.TTL > 0 {
 		ttlVal := time.Now().Add(opts.TTL).Unix()
 		exAttr[":ttl"] = &dynamodb.AttributeValue{N: aws.String(strconv.FormatInt(ttlVal, 10))}
+
 		setList = append(setList, fmt.Sprintf("%s = :ttl", ttlAttribute))
 	}
 
@@ -161,6 +165,7 @@ func (ddb *Store) Get(ctx context.Context, key string, opts *store.ReadOptions) 
 	if err != nil {
 		return nil, err
 	}
+
 	if res.Item == nil {
 		return nil, store.ErrKeyNotFound
 	}
@@ -245,6 +250,7 @@ func (ddb *Store) List(ctx context.Context, directory string, opts *store.ReadOp
 	}
 
 	var items []map[string]*dynamodb.AttributeValue
+
 	ctx, cancel := context.WithTimeout(ctx, dynamodbDefaultTimeout)
 
 	err := ddb.dynamoSvc.ScanPagesWithContext(ctx, si,
@@ -266,8 +272,10 @@ func (ddb *Store) List(ctx context.Context, directory string, opts *store.ReadOp
 		return nil, store.ErrKeyNotFound
 	}
 
-	var kvArray []*store.KVPair
-	var val *store.KVPair
+	var (
+		kvArray []*store.KVPair
+		val     *store.KVPair
+	)
 
 	for _, item := range items {
 		val, err = decodeItem(item)
@@ -352,6 +360,7 @@ func (ddb *Store) AtomicPut(ctx context.Context, key string, value []byte, previ
 	if len(value) > 0 {
 		encodedValue := base64.StdEncoding.EncodeToString(value)
 		exAttr[":encv"] = &dynamodb.AttributeValue{S: aws.String(encodedValue)}
+
 		setList = append(setList, fmt.Sprintf("%s = :encv", encodedValueAttribute))
 	}
 
@@ -359,6 +368,7 @@ func (ddb *Store) AtomicPut(ctx context.Context, key string, value []byte, previ
 	if opts != nil && opts.TTL > 0 {
 		ttlVal := time.Now().Add(opts.TTL).Unix()
 		exAttr[":ttl"] = &dynamodb.AttributeValue{N: aws.String(strconv.FormatInt(ttlVal, 10))}
+
 		setList = append(setList, fmt.Sprintf("%s = :ttl", ttlAttribute))
 	}
 
@@ -393,6 +403,7 @@ func (ddb *Store) AtomicPut(ctx context.Context, key string, value []byte, previ
 				return false, nil, store.ErrKeyModified
 			}
 		}
+
 		return false, nil, err
 	}
 
@@ -438,6 +449,7 @@ func (ddb *Store) AtomicDelete(ctx context.Context, key string, previous *store.
 				return false, store.ErrKeyNotFound
 			}
 		}
+
 		return false, err
 	}
 
@@ -450,8 +462,9 @@ func (ddb *Store) Close() error { return nil }
 // NewLock has to implemented at the library level since it's not supported by DynamoDB.
 func (ddb *Store) NewLock(_ context.Context, key string, opts *store.LockOptions) (store.Locker, error) {
 	ttl := defaultLockTTL
-	var value []byte
 	renewCh := make(chan struct{})
+
+	var value []byte
 
 	if opts != nil {
 		if opts.TTL != 0 {
@@ -519,6 +532,7 @@ func (ddb *Store) createTable() error {
 				return nil
 			}
 		}
+
 		return err
 	}
 
@@ -545,8 +559,10 @@ func (ddb *Store) retryDeleteTree(ctx context.Context, items map[string][]*dynam
 	}
 
 	timeout := make(chan bool, 1)
+
 	go func() {
 		time.Sleep(DeleteTreeTimeoutSeconds * time.Second)
+
 		timeout <- true
 	}()
 
@@ -595,6 +611,7 @@ func (l *dynamodbLock) Lock(ctx context.Context) (<-chan struct{}, error) {
 	if err != nil {
 		return nil, err
 	}
+
 	if success {
 		return lockHeld, nil
 	}
@@ -609,9 +626,11 @@ func (l *dynamodbLock) Lock(ctx context.Context) (<-chan struct{}, error) {
 			if err != nil {
 				return nil, err
 			}
+
 			if success {
 				return lockHeld, nil
 			}
+
 		case <-ctx.Done():
 			return nil, ErrLockAcquireCancelled
 		}
@@ -637,12 +656,16 @@ func (l *dynamodbLock) tryLock(ctx context.Context, lockHeld chan struct{}) (boo
 		if errors.Is(err, store.ErrKeyNotFound) || errors.Is(err, store.ErrKeyModified) || errors.Is(err, store.ErrKeyExists) {
 			return false, nil
 		}
+
 		return false, err
 	}
+
 	if success {
 		l.last = item
+
 		// keep holding.
 		go l.holdLock(ctx, lockHeld)
+
 		return true, nil
 	}
 
@@ -659,6 +682,7 @@ func (l *dynamodbLock) holdLock(ctx context.Context, lockHeld chan struct{}) {
 		}
 
 		l.last = item
+
 		return nil
 	}
 
@@ -669,7 +693,8 @@ func (l *dynamodbLock) holdLock(ctx context.Context, lockHeld chan struct{}) {
 	for {
 		select {
 		case <-heartbeat.C:
-			if err := hold(); err != nil {
+			err := hold()
+			if err != nil {
 				return
 			}
 		case <-l.renewCh:
@@ -689,6 +714,7 @@ func isItemExpired(item map[string]*dynamodb.AttributeValue) bool {
 	}
 
 	ttl, _ := strconv.ParseInt(aws.StringValue(v.N), 10, 64)
+
 	return time.Unix(ttl, 0).Before(time.Now())
 }
 
@@ -699,8 +725,10 @@ func decodeItem(item map[string]*dynamodb.AttributeValue) (*store.KVPair, error)
 	}
 
 	var revision int64
+
 	if v, ok := item[revisionAttribute]; ok {
 		var err error
+
 		revision, err = strconv.ParseInt(aws.StringValue(v.N), 10, 64)
 		if err != nil {
 			return nil, err

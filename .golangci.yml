@@ -34,17 +34,19 @@ linters:
     - godox
     - goheader
     - gomoddirectives
-    - gomodguard
+    - gomodguard_v2
     - goprintffuncname
     - gosec
     - govet
     - importas
     - ineffassign
     - misspell
+    - modernize
     - nakedret
     - nestif
     - nilerr
     - noctx
+    - noinlineerr
     - nolintlint
     - predeclared
     - promlinter
@@ -58,6 +60,7 @@ linters:
     - usestdlibvars
     - wastedassign
     - whitespace
+    - wsl_v5
     #    - errorlint # TODO can be used in future. Required to check the current reported issues.
     #    - makezero # TODO can be used in future. Required to check the current reported issues.
 

@@ -195,6 +195,7 @@ func deleteTable(dynamoSvc *dynamodb.DynamoDB, tableName string) error {
 				return nil
 			}
 		}
+
 		return err
 	}
 
